@@ -224,6 +224,7 @@ textarea.input{min-height:80px;resize:vertical}
 .days-pick{display:flex;gap:6px;flex-wrap:wrap}
 .days-pick label{position:relative}
 .days-pick input{position:absolute;opacity:0;pointer-events:none}
+.rem-row{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px}
 .days-pick span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1.5px solid var(--line);font-weight:700;cursor:pointer;background:#fff}
 .days-pick input:checked+span{background:var(--primary);color:#fff;border-color:var(--primary)}
 .status-line{display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;font-size:.9rem;font-weight:600;margin-bottom:12px}
@@ -339,6 +340,19 @@ let sb, liveChan, liveTimer;
 const S = { me:null, settings:{store_mode:'auto', store_days:3, family_name:'מטלות הבית'}, profiles:[], chores:[], selections:[], reports:[], rewards:[], redemptions:[], reminders:[], tasks:[], joins:[], contribs:[], priceSugs:[], photoUrls:{}, balances:{}, tab:null, sub:{}, push:'unknown' };
 const PRAISES = ['כל הכבוד! 👏','עבודה מעולה 💪','תודה שעזרת לבית ❤️','ראיתי שהשקעת! ⭐','אלופ/ה! 🏆','איזה כיף לבית מסודר 😍'];
 const DAY_LETTERS = ['א','ב','ג','ד','ה','ו','ש'];
+/* תזכורות: כמה שורות של "ימים + שעה" (למשל א,ג,ה ב-16:00 · ו ב-10:00).
+   נשמר כ-slots = [{d:יום, t:'HH:MM'}]; תזכורות ישנות (days+time) עדיין נקראות. */
+function remRows(r) {
+  if (r && Array.isArray(r.slots) && r.slots.length) {
+    const byT = {};
+    r.slots.forEach(x => { (byT[x.t] = byT[x.t] || []).push(x.d); });
+    return Object.keys(byT).sort().map(t => ({ time: t, days: [...new Set(byT[t])].sort() }));
+  }
+  return [{ time: (r && r.time) || '17:00', days: (r && r.days) || [0,1,2,3,4,5] }];
+}
+function remSummary(r) {
+  return remRows(r).map(x => `${x.days.map(d => DAY_LETTERS[d]).join(',')} ב-${x.time}`).join(' · ');
+}
 const CHEERS = ['כל ביצוע מקרב אותך לפרס 💪','את/ה חלק חשוב מהבית שלנו ❤️','צעד קטן, קרדיטים גדולים ⭐','מי שמתחיל מוקדם — מסיים בכיף 😎','אלופים לא מחכים לרגע האחרון 🏆','הבית אומר תודה! 🏠'];
 
 const kids = (all = false) => S.profiles.filter(p => p.role === 'kid' && (all || p.active));
@@ -902,7 +916,7 @@ function kidHome() {
   const pend = S.reports.filter(r => r.kid_id === me.id && r.status === 'pending').reduce((a,r) => a + r.credits, 0);
   const recent = S.reports.filter(r => r.kid_id === me.id).slice(0, 5);
   const stk = streak(me.id), rem = S.reminders.find(r => r.kid_id === me.id);
-  const remText = !rem || !rem.enabled ? 'התזכורות כבויות' : `תזכורת ב-${rem.time} · ימים ${rem.days.slice().sort().map(d => DAY_LETTERS[d]).join(' ')}`;
+  const remText = !rem || !rem.enabled ? 'התזכורות כבויות' : `תזכורות: ${remSummary(rem)}`;
   return `<div class="stack">
     <div class="card hero">
       <div class="muted small">שלום ${esc(me.display_name)} ${esc(me.avatar)} · היתרה שלך</div>
@@ -1028,7 +1042,7 @@ function adminOverview() {
       return `<div class="card kidcard"><div class="head"><span class="avatar lg" style="--c:${k.color}">${esc(k.avatar)}</span><div style="flex:1"><h3>${esc(k.display_name)}</h3>${kp?`<span class="chip warn">${kp} ממתינים</span>`:'<span class="muted small">הכל מאושר</span>'}</div></div>
         <div class="nums"><div><b>⭐ ${balanceOf(k.id)}</b>יתרה</div><div><b>${monthEarned(k.id)}</b>נצבר החודש</div><div><b>${monthSpent(k.id)}</b>נוצל החודש</div></div>
         ${c ? `<div class="kidweek">${esc(c.emoji)} <b>${esc(c.title)}</b> · בוצע ${ok}/${c.times_per_week}${wait?` · <span style="color:var(--warn)">${wait} ממתינים</span>`:''}</div>` : `<div class="kidweek none">⚠️ עוד לא נבחרה מטלה השבוע</div>`}
-        <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn sm ghost" data-act="editSel" data-id="${k.id}" data-week="${ws}">${c ? '✏️ שינוי / ביטול מטלה' : '➕ שיבוץ מטלה'}</button><button class="btn sm ghost" data-act="bonus" data-id="${k.id}">± בונוס/קנס</button><button class="btn sm ghost" data-act="kidHist" data-id="${k.id}">היסטוריה</button>${(() => { const r = S.reminders.find(x => x.kid_id === k.id); return `<button class="btn sm ghost" data-act="reminders" data-id="${k.id}">${r && r.enabled ? '🔔 ' + esc(r.time) : '🔕'}</button>`; })()}${streak(k.id) >= 2 ? `<span class="chip gold">🔥 ${streak(k.id)} ברצף</span>` : ''}</div></div>`; }).join('')}</div>` : `<div class="card">${empty('👧', 'עוד אין ילדים — מוסיפים בלשונית "ילדים"')}</div>`}
+        <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn sm ghost" data-act="editSel" data-id="${k.id}" data-week="${ws}">${c ? '✏️ שינוי / ביטול מטלה' : '➕ שיבוץ מטלה'}</button><button class="btn sm ghost" data-act="bonus" data-id="${k.id}">± בונוס/קנס</button><button class="btn sm ghost" data-act="kidHist" data-id="${k.id}">היסטוריה</button>${(() => { const r = S.reminders.find(x => x.kid_id === k.id); return `<button class="btn sm ghost" data-act="reminders" data-id="${k.id}">${r && r.enabled ? '🔔 ' + esc(remRows(r).map(x => x.time).join(', ')) : '🔕'}</button>`; })()}${streak(k.id) >= 2 ? `<span class="chip gold">🔥 ${streak(k.id)} ברצף</span>` : ''}</div></div>`; }).join('')}</div>` : `<div class="card">${empty('👧', 'עוד אין ילדים — מוסיפים בלשונית "ילדים"')}</div>`}
     ${pastWeeks()}`;
 }
 
@@ -1121,7 +1135,7 @@ function adminSettings() {
       : '<p class="muted small">במסך הכניסה לוחצים <b>כניסה עם Google</b>. בפעם הראשונה בלבד מתבקשים להזין את שם המשתמש והסיסמה של ההורה — ומאז נכנסים בלחיצה.</p>'}</div>
     <div class="section-t">🔔 התראות אליי</div>
     <div class="card">${pushBlock()}<p class="muted small">תקבל/י התראה על כל דיווח חדש ועל כל בקשה מהחנות. הילדים מקבלים התראה כשדיווח מאושר, על בונוס, כשהחנות נפתחת, ותזכורת לפי השעה שנקבעה (רק אם המטלה עוד לא בוצעה).</p></div>
-    <p class="muted small" style="text-align:center;margin-top:18px">גרסה 7.1 · 19.11 (כניסה עם Google)</p>
+    <p class="muted small" style="text-align:center;margin-top:18px">גרסה 7.2 · 13.12 (תזכורות בימים ושעות לבחירה)</p>
     <div class="section-t">איך זה עובד</div>
     <div class="card small muted" style="line-height:1.7">• כל ילד בוחר מטלה אחת לשבוע (ראשון–שבת) מתוך המטלות שמשויכות אליו.<br>• כל דיווח ביצוע מגיע אליך לאישור; רק אחרי אישור הקרדיטים נכנסים ליתרה.<br>• קרדיטים נצברים לאורך החודש, ובסוף החודש החנות נפתחת להמרה. יתרה שלא נוצלה ממשיכה לחודש הבא.<br>• קנייה בחנות מורידה קרדיטים מיד; אם דוחים — הקרדיטים חוזרים.<br>• פרס משפחתי: כל הילדים תורמים לקופה משותפת (בכל זמן). כשהקופה מלאה — מקבלים התראה.<br>• משימות בונוס: חד-פעמיות; במשימה משותפת הקרדיטים מתחלקים שווה בשווה.<br>• תמונות מדיווחים נמחקות אוטומטית אחרי אישור או דחייה.<br>• במוצאי שבת (20:00) מגיע אליך סיכום שבועי בהתראה.</div>`;
 }
@@ -1158,21 +1172,44 @@ const ACT = {
   reminders(d) {
     const k = prof(d.id), mine = k.id === S.me.id;
     const r = S.reminders.find(x => x.kid_id === k.id) || { enabled:true, time:'17:00', days:[0,1,2,3,4,5] };
+    const draft = (S.remDraft && S.remDraft.kid === k.id) ? S.remDraft : null;
+    S.remDraft = null;                       // a draft only survives the add/delete-row redraw
+    const rows = draft ? draft.rows : remRows(r);
+    const enabled = draft ? draft.enabled : r.enabled;
+    const rowHtml = (x, i) => `
+      <div class="rem-row" data-i="${i}">
+        <div class="days-pick">${DAY_LETTERS.map((l, di) => `<label><input type="checkbox" name="day" value="${di}" ${x.days.includes(di) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        <div class="row" style="margin-top:8px;gap:8px"><span class="muted small">בשעה</span><input class="input" type="time" name="time" value="${esc(x.time)}" style="width:130px" required>
+          ${rows.length > 1 ? `<button type="button" class="btn sm soft-bad rem-del" aria-label="מחיקת השורה">🗑</button>` : ''}</div>
+      </div>`;
     const m = openModal(mine ? '🔔 תזכורות' : `🔔 תזכורות של ${k.display_name}`, `
       ${mine ? pushBlock() : `<p class="muted small" style="margin-bottom:12px">כדי שהתזכורת תגיע, ${esc(k.display_name)} צריך/ה להפעיל התראות בטלפון שלו/ה (בדף הבית → תזכורות).</p>`}
       <form id="remF">
-        <label class="check"><input type="checkbox" name="enabled" ${r.enabled ? 'checked' : ''}> לשלוח תזכורת יומית</label>
-        <div class="field" style="margin-top:8px"><label>באיזו שעה?</label><input class="input" type="time" name="time" value="${esc(r.time)}" style="width:140px" required></div>
-        <div class="field"><label>באילו ימים?</label><div class="days-pick">${DAY_LETTERS.map((l, i) => `<label><input type="checkbox" name="day" value="${i}" ${r.days.includes(i) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
+        <label class="check"><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> לשלוח תזכורות</label>
+        <p class="muted small" style="margin:8px 0">בוחרים ימים ושעה. אפשר להוסיף עוד שורה לשעה אחרת בימים אחרים (או כמה תזכורות באותו יום).</p>
+        <div id="remRows">${rows.map(rowHtml).join('')}</div>
+        <button type="button" class="btn sm ghost" id="remAdd" style="margin:4px 0 12px">➕ עוד שעה</button>
         <p class="muted small">התזכורת נשלחת רק אם המטלה של השבוע עוד לא בוצעה (או שעוד לא נבחרה מטלה). היא יכולה להגיע עד רבע שעה אחרי השעה שנקבעה.</p>
         <div class="row-end"><button class="btn" type="submit">שמירה</button></div>
       </form>`);
     S.reopen = () => ACT.reminders(d);
-    m.querySelector('#remF').onsubmit = async ev => {
-      ev.preventDefault(); const f = ev.target;
-      const days = [...f.querySelectorAll('[name=day]:checked')].map(x => +x.value);
-      if (f.enabled.checked && !days.length) return toast('צריך לבחור לפחות יום אחד', 'bad');
-      const ok = await run(async () => must(await sb.from('ch_reminders').upsert({ kid_id: k.id, enabled: f.enabled.checked, time: f.time.value.slice(0,5), days, last_sent_on: null, updated_at: new Date().toISOString() })), 'התזכורת נשמרה');
+    const f = m.querySelector('#remF');
+    const read = () => [...f.querySelectorAll('.rem-row')].map(rw => ({
+      time: rw.querySelector('[name=time]').value.slice(0,5) || '17:00',
+      days: [...rw.querySelectorAll('[name=day]:checked')].map(x => +x.value),
+    }));
+    const redraw = nr => { S.remDraft = { kid: k.id, rows: nr, enabled: f.enabled.checked }; closeModal(); ACT.reminders(d); };
+    m.querySelector('#remAdd').onclick = () => { const cur = read(); redraw(cur.concat([{ time: '18:00', days: [] }])); };
+    m.querySelectorAll('.rem-del').forEach(btn => btn.onclick = () => { const i = +btn.closest('.rem-row').dataset.i; redraw(read().filter((_, j) => j !== i)); });
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const rws = read();
+      if (f.enabled.checked && rws.some(x => !x.days.length)) return toast('בכל שורה צריך לבחור לפחות יום אחד', 'bad');
+      const slots = []; const seen = new Set();
+      rws.forEach(x => x.days.forEach(dd => { const key = dd + '|' + x.time; if (!seen.has(key)) { seen.add(key); slots.push({ d: dd, t: x.time }); } }));
+      const first = rws[0] || { time: '17:00', days: [] };
+      const allDays = [...new Set(slots.map(x => x.d))].sort();
+      const ok = await run(async () => must(await sb.from('ch_reminders').upsert({ kid_id: k.id, enabled: f.enabled.checked, time: first.time, days: allDays.length ? allDays : first.days, slots, last_sent_on: null, last_slot: null, updated_at: new Date().toISOString() })), 'התזכורות נשמרו');
       if (ok) closeModal();
     };
   },
@@ -1222,7 +1259,7 @@ const ACT = {
     const me = S.me;
     const m = openModal('החשבון שלי', `<div class="row" style="margin-bottom:16px"><span class="avatar lg" style="--c:${me.color}">${esc(me.avatar)}</span><div><h3>${esc(me.display_name)}</h3><div class="muted small" dir="ltr" style="text-align:right">@${esc(me.username)}</div></div></div>
       <form id="pwF"><div class="field"><label>שינוי סיסמה</label><input class="input" name="p" type="password" minlength="6" dir="ltr" placeholder="סיסמה חדשה" required></div><button class="btn ghost block" type="submit">עדכון סיסמה</button></form>
-      <div class="row-end"><button class="btn danger block" id="lo">יציאה מהחשבון</button></div><p class="muted small" style="text-align:center;margin-top:10px">גרסה 7.1 · 19.11</p>`);
+      <div class="row-end"><button class="btn danger block" id="lo">יציאה מהחשבון</button></div><p class="muted small" style="text-align:center;margin-top:10px">גרסה 7.2 · 13.12</p>`);
     m.querySelector('#lo').onclick = logout;
     m.querySelector('#pwF').onsubmit = async ev => { ev.preventDefault(); const { error } = await sb.auth.updateUser({ password: ev.target.p.value }); if (error) return toast(errMsg(error), 'bad'); closeModal(); toast('הסיסמה עודכנה', 'ok'); };
   },
