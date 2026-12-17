@@ -735,7 +735,7 @@ function renderClaim(user, error) {
     <div class="field"><label>סיסמה</label><input class="input" name="p" type="password" autocomplete="current-password" dir="ltr" required></div>
     <button class="btn big" type="submit">חיבור והמשך</button>
     <button type="button" class="btn ghost block" id="claimNo" style="margin-top:8px">ביטול</button></form></div>`;
-  $('#claimNo').onclick = async () => { await sb.auth.signOut(); showAuth(); };
+  $('#claimNo').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); showAuth(); };
   $('#claimF').onsubmit = async ev => {
     ev.preventDefault(); const f = ev.target; f.querySelector('[type=submit]').disabled = true;
     const { error } = await sb.rpc('ch_claim_google', { p_username: f.u.value.trim(), p_password: f.p.value });
@@ -820,7 +820,7 @@ async function enter() {
 async function logout() {
   if (liveChan) sb.removeChannel(liveChan);
   try { await disablePush(); } catch (_) {}   // מכשיר משותף — שלא יקבל התראות של המשתמש הקודם
-  await sb.auth.signOut(); S.me = null; closeModal(); showAuth();
+  await sb.auth.signOut({ scope: 'local' }); S.me = null; closeModal(); showAuth();
 }
 
 /* ---------------- מודאל ---------------- */
